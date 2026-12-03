@@ -175,6 +175,130 @@ def test_request_completed_event_logged(client, caplog):
 
 # Device Registration and Business Logic Tests
 
+def test_list_devices_search_filters_and_pagination(client):
+    devices = [
+        {"device_id": "switch-02", "name": "Branch Switch", "device_type": "switch", "ip_address": "192.0.2.2", "status": "offline"},
+        {"device_id": "router-01", "name": "Main Router", "device_type": "router", "ip_address": "192.0.2.1", "status": "online"},
+        {"device_id": "server-03", "name": "Branch Server", "device_type": "server", "ip_address": "192.0.2.3", "status": "online"},
+        {"device_id": "router-04", "name": "Branch Router", "device_type": "router", "ip_address": "192.0.2.4", "status": "offline"},
+    ]
+    for device in devices:
+        assert client.post("/devices", json=device).status_code == 201
+
+    def ids(params=None):
+        response = client.get("/devices", params=params, headers={"X-Request-ID": "filter-test"})
+        assert response.status_code == 200
+        assert response.headers["X-Request-ID"] == "filter-test"
+        return [device["device_id"] for device in response.json()]
+
+    assert ids() == ["router-01", "router-04", "server-03", "switch-02"]
+    assert ids({"search": "bRaNcH"}) == ["router-04", "server-03", "switch-02"]
+    assert ids({"search": "ROUTER-01"}) == ["router-01"]
+    assert ids({"search": "192.0.2.3"}) == ["server-03"]
+    assert ids({"status": "online"}) == ["router-01", "server-03"]
+    assert ids({"status": "offline"}) == ["router-04", "switch-02"]
+    assert ids({"device_type": "router"}) == ["router-01", "router-04"]
+    assert ids({"device_type": "switch"}) == ["switch-02"]
+    assert ids({"device_type": "server"}) == ["server-03"]
+    assert ids({"search": "branch", "status": "offline", "device_type": "router"}) == ["router-04"]
+    assert ids({"search": "absent"}) == []
+    assert ids({"search": "%"}) == []
+    assert ids({"limit": 2, "offset": 1}) == ["router-04", "server-03"]
+    assert ids({"status": "offline", "limit": 1, "offset": 1}) == ["switch-02"]
+    assert ids({"offset": 10}) == []
+
+    for params in ({"status": "unknown"}, {"device_type": "unknown"}, {"limit": 0}, {"offset": -1}):
+        assert client.get("/devices", params=params).status_code == 422
+
+
+@pytest.mark.parametrize("origin", ["http://localhost:5173", "http://127.0.0.1:5173"])
+def test_registration_cors_preflight_and_request(client, origin):
+    preflight = client.options(
+        "/devices",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-request-id",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == origin
+
+    response = client.post(
+        "/devices",
+        headers={"Origin": origin, "X-Request-ID": "cors-request-1"},
+        json={
+            "device_id": "cors-router",
+            "name": "Router",
+            "device_type": "router",
+            "ip_address": "192.0.2.1",
+        },
+    )
+    assert response.status_code == 201
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["access-control-expose-headers"] == "X-Request-ID"
+    assert response.headers["x-request-id"] == "cors-request-1"
+
+    duplicate = client.post("/devices", headers={"Origin": origin}, json=response.json())
+    assert duplicate.status_code == 409
+    assert duplicate.headers["access-control-allow-origin"] == origin
+
+    invalid = client.post("/devices", headers={"Origin": origin}, json={})
+    assert invalid.status_code == 422
+    assert invalid.headers["access-control-allow-origin"] == origin
+
+
+def test_registration_cors_rejects_unlisted_origin(client):
+    response = client.options(
+        "/devices",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("name", ""),
+        ("name", "   "),
+        ("device_type", "desktop"),
+        ("ip_address", "::1"),
+        ("ip_address", "not-an-ip"),
+    ],
+)
+def test_registration_rejects_invalid_fields(client, field, value):
+    device = {
+        "device_id": "invalid-router",
+        "name": "Router",
+        "device_type": "router",
+        "ip_address": "192.0.2.1",
+    }
+    device[field] = value
+    response = client.post("/devices", json=device)
+    assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"] == ["body", field]
+    assert error["msg"]
+
+
+@pytest.mark.parametrize("field", ["device_id", "name", "device_type", "ip_address"])
+def test_registration_requires_device_fields(client, field):
+    device = {
+        "device_id": "required-router",
+        "name": "Router",
+        "device_type": "router",
+        "ip_address": "192.0.2.1",
+    }
+    del device[field]
+    response = client.post("/devices", json=device)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
 def test_register_device_with_structured_logging(client, caplog):
     """Test that device registration emits structured events."""
     device_data = {
@@ -231,6 +355,7 @@ def test_device_duplicate_registration_logged_as_warning(client, caplog):
     # Try to register again
     response2 = client.post("/devices", json=device_data)
     assert response2.status_code == 409
+    assert response2.json()["detail"] == "Device 'RTR-DUP-001' already exists"
 
     logs = parse_logs_from_caplog(caplog.records)
 

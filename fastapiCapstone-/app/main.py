@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import re
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import structlog
 
@@ -39,6 +40,13 @@ app = FastAPI(
 	dependencies=[Depends(get_session, scope="function")],
 )
 
+app.add_middleware(
+	CORSMiddleware,
+	allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+	allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+	allow_headers=["Content-Type", "X-Request-ID"],
+	expose_headers=["X-Request-ID"],
+)
 app.middleware("http")(request_id_middleware)
 
 @app.exception_handler(DeviceAlreadyExistsError)

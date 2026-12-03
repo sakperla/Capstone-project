@@ -24,6 +24,8 @@ uvicorn app.main:app --reload
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for the interactive Swagger UI. The generated OpenAPI document is at [http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json).
 
+Browser requests are allowed from the default Vite development origins `http://localhost:5173` and `http://127.0.0.1:5173`. Other frontend origins need an explicit CORS configuration or a same-origin proxy. `X-Request-ID` can be supplied and read by the browser.
+
 Run the standalone asynchronous probe timing demo from the project root (no database or API server required):
 
 ```bash
@@ -48,7 +50,17 @@ The demo deletes only its temporary sample device; there is no public delete end
 - `GET /alerts` lists offline alerts. An alert is created when an existing device changes from `online` to `offline`.
 - `GET /health` returns `{"status":"ok"}`.
 
-Device types are `router`, `switch`, or `server`; IP addresses must be IPv4. Status defaults to `online` when omitted during registration.
+Registration requires `device_id`, a nonblank `name`, `device_type`, and `ip_address`. Device types are `router`, `switch`, or `server`; IP addresses must be IPv4. Status defaults to `online` when omitted during registration. Duplicate device IDs return `409`; invalid input returns `422` with field details.
+
+`GET /devices` returns a JSON list sorted by device ID. Optional query parameters can be combined:
+
+- `search`: case-insensitive substring of the device ID, name, or IPv4 address.
+- `status`: `online` or `offline`.
+- `device_type`: `router`, `switch`, or `server`.
+- `limit`: a positive maximum number of results; omitted means no limit.
+- `offset`: a nonnegative number of matching results to skip; defaults to `0`.
+
+For example, `/devices?search=branch&status=online&device_type=router&limit=10&offset=0` returns the first ten matching devices. No matches return `[]`; invalid filter or pagination values return `422`.
 
 ## Tests
 
