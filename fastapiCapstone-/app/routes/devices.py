@@ -10,6 +10,8 @@ logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
+DEFAULT_PAGE_SIZE = 20
+
 
 @router.post(
 	"",
@@ -30,11 +32,13 @@ def list_devices(
 	search: str | None = None,
 	status: DeviceStatus | None = None,
 	device_type: DeviceType | None = None,
-	limit: int | None = Query(default=None, ge=1),
-	offset: int = Query(default=0, ge=0),
+	limit: int | None = Query(default=None, ge=1, le=100),
+	offset: int | None = Query(default=None, ge=0),
 	service: DeviceService = Depends(get_device_service),
 ) -> list[DeviceResponse]:
-	return service.list(search=search, status=status, device_type=device_type, limit=limit, offset=offset)
+	if offset is not None and limit is None:
+		limit = DEFAULT_PAGE_SIZE
+	return service.list(search=search, status=status, device_type=device_type, limit=limit, offset=offset or 0)
 
 
 @router.get("/summary", response_model=DeviceSummary)

@@ -67,3 +67,26 @@ class AlertResponse(BaseModel):
 
 class HealthResponse(BaseModel):
 	status: Literal["ok"]
+
+
+class DeviceTypeStatusCount(BaseModel):
+	device_type: DeviceType
+	status: DeviceStatus
+	count: int
+
+
+class DeviceAlertCount(BaseModel):
+	device_id: str
+	alert_count: int
+
+
+class DeviceAnalytics(BaseModel):
+	total_devices: int
+	online_devices: int
+	offline_devices: int
+	online_network_devices: int
+	counts_by_type_and_status: list[DeviceTypeStatusCount]
+	total_alerts: int
+	alert_counts_per_device: list[DeviceAlertCount]
+	repeated_alert_devices: list[DeviceAlertCount]
+	latest_alerts: list[AlertResponse]

@@ -49,6 +49,7 @@ The demo deletes only its temporary sample device; there is no public delete end
 - `PATCH /devices/{device_id}/status` updates a device to `online` or `offline`.
 - `GET /alerts` lists offline alerts. An alert is created when an existing device changes from `online` to `offline`.
 - `GET /health` returns `{"status":"ok"}`.
+- `GET /analytics/devices` returns device and alert analytics.
 
 Registration requires `device_id`, a nonblank `name`, `device_type`, and `ip_address`. Device types are `router`, `switch`, or `server`; IP addresses must be IPv4. Status defaults to `online` when omitted during registration. Duplicate device IDs return `409`; invalid input returns `422` with field details.
 
@@ -57,10 +58,40 @@ Registration requires `device_id`, a nonblank `name`, `device_type`, and `ip_add
 - `search`: case-insensitive substring of the device ID, name, or IPv4 address.
 - `status`: `online` or `offline`.
 - `device_type`: `router`, `switch`, or `server`.
-- `limit`: a positive maximum number of results; omitted means no limit.
-- `offset`: a nonnegative number of matching results to skip; defaults to `0`.
+- `limit`: maximum number of results, from 1 to 100.
+- `offset`: a nonnegative number of matching results to skip. When supplied without `limit`, the default page size is 20, including when `offset=0`.
+
+If neither `limit` nor `offset` is supplied, all matches are returned.
 
 For example, `/devices?search=branch&status=online&device_type=router&limit=10&offset=0` returns the first ten matching devices. No matches return `[]`; invalid filter or pagination values return `422`.
+
+### Device analytics
+
+`GET /analytics/devices` returns total, online, and offline device counts, the number of online routers or switches (`online_network_devices`), and counts grouped by device type and status. `alert_counts_per_device` includes devices with no alerts; `repeated_alert_devices` contains devices with more than one alert, ordered by count descending and device ID. `latest_alerts` contains the latest alert for each existing device, ordered newest first; equal timestamps use the higher alert ID. All stored alerts count toward `total_alerts`, including any whose device no longer exists, but per-device lists and latest alerts include only existing devices. Empty databases return zero counts and empty lists.
+
+## Seed demo devices
+
+From the backend project directory, run:
+
+```bash
+python -m scripts.seed_devices
+```
+
+The script uses the same working-directory-relative SQLite database as the app and reports inserted and skipped counts. It skips records whose demo name or IP address already exists, without modifying existing records. New records receive generated device IDs and their listed initial statuses; initial offline records do not create alerts.
+
+### Demo alert analytics
+
+To add clearly marked demo alerts for existing device IDs, run from the backend directory:
+
+```bash
+python -m scripts.demo_alerts seed --device-id EXISTING_ID --other-device-id ANOTHER_EXISTING_ID
+```
+
+The second ID is optional. Repeating the same command skips existing demo markers; using different IDs for existing markers fails rather than moving them. Each seed or cleanup command creates and prints a SQLite backup alongside the working-directory-relative `netpulse.db` before writing. To remove only this script's exact demo markers, run:
+
+```bash
+python -m scripts.demo_alerts cleanup
+```
 
 ## Tests
 

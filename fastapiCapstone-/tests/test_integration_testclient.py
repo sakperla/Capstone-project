@@ -211,6 +211,41 @@ def test_list_devices_search_filters_and_pagination(client):
         assert client.get("/devices", params=params).status_code == 422
 
 
+def test_list_devices_pagination_bounds_and_default_page_size(client, temp_db):
+    from app.db.models import DeviceRow
+
+    with Session(temp_db) as session:
+        session.add_all([
+            DeviceRow(
+                device_id=f"device-{index:03d}",
+                name=f"Device {index:03d}",
+                device_type="router",
+                ip_address=f"192.0.2.{index + 1}",
+                status="online",
+            )
+            for index in reversed(range(105))
+        ])
+        session.commit()
+
+    headers = {"X-Request-ID": "pagination-test"}
+
+    def ids(params=None):
+        response = client.get("/devices", params=params, headers=headers)
+        assert response.status_code == 200
+        assert response.headers["X-Request-ID"] == "pagination-test"
+        assert isinstance(response.json(), list)
+        return [device["device_id"] for device in response.json()]
+
+    expected = [f"device-{index:03d}" for index in range(105)]
+    assert ids() == expected
+    assert ids({"offset": 0}) == expected[:20]
+    assert ids({"offset": 3}) == expected[3:23]
+    assert ids({"offset": 3, "limit": 100}) == expected[3:103]
+    assert ids({"limit": 1}) == expected[:1]
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        assert client.get("/devices", params=params, headers=headers).status_code == 422
+
+
 @pytest.mark.parametrize("origin", ["http://localhost:5173", "http://127.0.0.1:5173"])
 def test_registration_cors_preflight_and_request(client, origin):
     preflight = client.options(
@@ -268,6 +303,7 @@ def test_registration_cors_rejects_unlisted_origin(client):
         ("device_type", "desktop"),
         ("ip_address", "::1"),
         ("ip_address", "not-an-ip"),
+        ("status", "unknown"),
     ],
 )
 def test_registration_rejects_invalid_fields(client, field, value):
@@ -297,6 +333,53 @@ def test_registration_requires_device_fields(client, field):
     response = client.post("/devices", json=device)
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
+@pytest.mark.parametrize("initial_status", [None, "offline"])
+def test_registration_persists_response_and_preserves_duplicate(client, temp_db, caplog, initial_status):
+    from app.db.models import DeviceRow
+
+    device = {
+        "device_id": "registration-test",
+        "name": "Registration router",
+        "device_type": "router",
+        "ip_address": "192.0.2.10",
+    }
+    if initial_status is not None:
+        device["status"] = initial_status
+    expected = {**device, "status": initial_status or "online"}
+    headers = {"Origin": "http://localhost:5173", "X-Request-ID": "registration-trace"}
+
+    response = client.post("/devices", json=device, headers=headers)
+    assert response.status_code == 201
+    assert response.json() == expected
+    assert response.headers["X-Request-ID"] == "registration-trace"
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    events = parse_logs_from_caplog(caplog.records)
+    for event_name in ("device_registration_requested", "device_registered", "request_completed"):
+        assert any(
+            event.get("event") == event_name and event.get("request_id") == "registration-trace"
+            for event in events
+        )
+
+    duplicate = client.post("/devices", json={**device, "name": "Different router"}, headers=headers)
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "Device 'registration-test' already exists"}
+    assert duplicate.headers["X-Request-ID"] == "registration-trace"
+
+    with Session(temp_db) as session:
+        stored = session.get(DeviceRow, "registration-test")
+        assert stored is not None
+        assert {
+            "device_id": stored.device_id,
+            "name": stored.name,
+            "device_type": stored.device_type,
+            "ip_address": stored.ip_address,
+            "status": stored.status,
+        } == expected
+
+    assert client.get("/devices/registration-test").json() == expected
 
 
 def test_register_device_with_structured_logging(client, caplog):
