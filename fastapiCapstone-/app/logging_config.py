@@ -5,7 +5,7 @@ from typing import Any
 import structlog
 
 
-SENSITIVE_FIELD_NAMES = {"password", "token", "api_key", "authorization", "secret"}
+SENSITIVE_FIELD_NAMES = {"password", "hashed_password", "access_token", "token", "api_key", "authorization", "secret"}
 REDACTED_VALUE = "***"
 
 
@@ -85,4 +85,3 @@ def configure_logging() -> None:
 		logger_factory=structlog.stdlib.LoggerFactory(),
 		cache_logger_on_first_use=True,
 	)
-

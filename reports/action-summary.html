@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recent Actions | Baseline Summary</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f3f6fa; }
+    body { margin: 0; padding: 2rem 1rem; }
+    main { max-width: 860px; margin: auto; }
+    header, .card, .note { background: white; border: 1px solid #dce4ef; border-radius: 12px; padding: 1.25rem 1.5rem; }
+    header { border-top: 5px solid #315bb5; }
+    h1 { margin: 0 0 .4rem; font-size: 1.7rem; }
+    h2 { margin: 0; font-size: 1.12rem; }
+    p { line-height: 1.5; margin: .55rem 0 0; }
+    .subtitle { color: #53647b; }
+    ol { list-style: none; padding: 0; display: grid; gap: .8rem; }
+    .card { border-left: 5px solid #238255; }
+    .card.info { border-left-color: #315bb5; }
+    .card.warning { border-left-color: #a76a00; }
+    .heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+    .badge { flex-shrink: 0; border-radius: 999px; padding: .2rem .65rem; font-size: .75rem; font-weight: 700; color: #126139; background: #dcf4e6; }
+    .info .badge { color: #244a9b; background: #e5edff; }
+    .warning .badge { color: #805000; background: #fff0cf; }
+    .note { margin-top: 1rem; color: #4a586d; }
+    code { overflow-wrap: anywhere; }
+    @media (max-width: 480px) { .heading { flex-wrap: wrap; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Recent actions: baseline summary</h1>
+      <p class="subtitle">December 4, 2026 &middot; Five most recent substantive actions, newest first</p>
+    </header>
+    <ol>
+      <li class="card info">
+        <div class="heading"><h2>1. Recorded the sanity results</h2><span class="badge">Recorded</span></div>
+        <p>Saved a baseline report with test results, warnings, and validation limitations in the session workspace.</p>
+      </li>
+      <li class="card info">
+        <div class="heading"><h2>2. Created the baseline commit</h2><span class="badge">Committed</span></div>
+        <p>Committed the existing frontend and backend changes as <code>bf38055be0de1704a5977096921739931d70056a</code>, before making application updates.</p>
+      </li>
+      <li class="card">
+        <div class="heading"><h2>3. Exercised frontend API scenarios</h2><span class="badge">Passed</span></div>
+        <p>Five mocked-fetch smoke scenarios covered dashboard filtering and summary, valid and invalid analytics, server validation errors, and network failures.</p>
+      </li>
+      <li class="card">
+        <div class="heading"><h2>4. Checked the frontend</h2><span class="badge">Passed</span></div>
+        <p>TypeScript checking, the Vite production build, and frontend linting passed. Build output was directed to the session workspace to preserve the existing output.</p>
+      </li>
+      <li class="card warning">
+        <div class="heading"><h2>5. Ran backend tests</h2><span class="badge">Passed with warning</span></div>
+        <p>All 70 tests passed. Starlette emitted a deprecation warning about using <code>httpx</code> with its test client.</p>
+      </li>
+    </ol>
+    <section class="note" aria-label="Scope and limitations">
+      <strong>Scope and limitations</strong>
+      <p>The frontend has no configured automated test script. Smoke tests used mocked responses; browser and real frontend-to-backend end-to-end testing were not performed. The baseline includes previously tracked Python bytecode and excludes ignored local databases and build outputs.</p>
+    </section>
+  </main>
+</body>
+</html>

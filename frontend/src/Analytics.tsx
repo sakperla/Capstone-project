@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, LoaderCircle } from 'lucide-react'
-import { getDeviceAnalytics } from './api'
+import { useAuth } from './auth-context'
 import type { DeviceAnalytics, DeviceStatus, DeviceType } from './api'
 
 const deviceTypes: DeviceType[] = ['router', 'switch', 'server']
@@ -12,6 +12,7 @@ function getGroupCount(data: DeviceAnalytics, type: DeviceType, status: DeviceSt
 }
 
 export default function Analytics() {
+  const { session } = useAuth()
   const [data, setData] = useState<DeviceAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -19,7 +20,8 @@ export default function Analytics() {
 
   useEffect(() => {
     let active = true
-    getDeviceAnalytics().then((result) => {
+    if (!session) return
+    session.api.getDeviceAnalytics().then((result) => {
       if (active) {
         setData(result)
         setError('')
@@ -30,7 +32,7 @@ export default function Analytics() {
       if (active) setLoading(false)
     })
     return () => { active = false }
-  }, [retryVersion])
+  }, [retryVersion, session])
 
   function retry() {
     setLoading(true)

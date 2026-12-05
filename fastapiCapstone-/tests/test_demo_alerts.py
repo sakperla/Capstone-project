@@ -11,7 +11,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.database import Base, get_session
-from app.db.models import AlertRow, DeviceRow
+from app.auth import get_current_user
+from app.db.models import AlertRow, DeviceRow, UserRow
 from app.main import app
 from scripts.demo_alerts import DEMO_MESSAGES
 
@@ -66,6 +67,7 @@ def test_seed_repeat_cleanup_and_analytics(tmp_path):
 					raise
 
 		app.dependency_overrides[get_session] = override_session
+		app.dependency_overrides[get_current_user] = lambda: UserRow(username="test-viewer", hashed_password="unused", role="viewer", is_active=True)
 		try:
 			response = TestClient(app).get("/analytics/devices", headers={"X-Request-ID": "demo-analytics"})
 			assert response.status_code == 200

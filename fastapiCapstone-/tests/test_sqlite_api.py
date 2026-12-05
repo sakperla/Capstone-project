@@ -7,7 +7,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import main
+from app.auth import get_current_user
 from app.db import database
+from app.db.models import UserRow
 from app.db.database import get_session
 from app.dependencies import get_device_repository, get_device_service
 from app.repositories.contracts import DeviceRepository
@@ -41,6 +43,7 @@ def api_database(tmp_path, monkeypatch):
 
 	monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=engine, class_=TrackedSession))
 	monkeypatch.setattr(main, "engine", engine)
+	monkeypatch.setitem(main.app.dependency_overrides, get_current_user, lambda: UserRow(username="test-admin", hashed_password="unused", role="admin", is_active=True))
 	yield events
 	engine.dispose()
 

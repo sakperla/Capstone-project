@@ -12,6 +12,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db.database import Base, get_session
+from app.auth import get_current_user
+from app.db.models import UserRow
 from app.main import app
 
 
@@ -37,6 +39,7 @@ def temp_db():
                 session.close()
 
         app.dependency_overrides[get_session] = override_get_session
+        app.dependency_overrides[get_current_user] = lambda: UserRow(username="test-admin", hashed_password="unused", role="admin", is_active=True)
         yield engine
     finally:
         app.dependency_overrides.clear()

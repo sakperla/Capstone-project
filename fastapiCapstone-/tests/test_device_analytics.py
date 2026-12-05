@@ -6,7 +6,8 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import database
-from app.db.models import AlertRow, DeviceRow
+from app.auth import get_current_user
+from app.db.models import AlertRow, DeviceRow, UserRow
 from app.main import app
 from app.repositories.analytics_repository import SQLAlchemyAnalyticsRepository
 
@@ -19,6 +20,7 @@ def analytics_engine(tmp_path, monkeypatch):
 	)
 	database.Base.metadata.create_all(bind=engine)
 	monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=engine))
+	monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: UserRow(username="test-viewer", hashed_password="unused", role="viewer", is_active=True))
 	yield engine
 	engine.dispose()
 

@@ -43,29 +43,33 @@ export interface DeviceAnalytics {
   latest_alerts: { device_id: string, message: string, timestamp: string }[]
 }
 
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+export function createApiClient(token?: string, signal?: AbortSignal, onUnauthorized?: () => void) {
 async function request(path: string, options?: RequestInit): Promise<unknown> {
+  if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Invalid API path.')
+  const headers = new Headers(options?.headers)
+  if (token) headers.set('Authorization', `Bearer ${token}`)
   let response: Response
   try {
-    response = await fetch(`/api${path}`, options)
-  } catch {
+    response = await fetch(`/api${path}`, { ...options, headers, signal, redirect: 'error', credentials: 'omit' })
+  } catch (error) {
+    if (signal?.aborted) throw error
     throw new Error('Unable to connect to the backend. Check that the server is running.')
   }
   if (!response.ok) {
-    let detail: unknown
-    try {
-      const body: unknown = await response.json()
-      detail = typeof body === 'object' && body !== null && 'detail' in body ? body.detail : null
-    } catch {
-      detail = null
-    }
-    if (response.status === 409) throw new Error(typeof detail === 'string' ? detail : 'A device with this ID already exists.')
-    if (response.status === 422) {
-      const message = Array.isArray(detail)
-        ? detail.map((item: { loc?: (string | number)[], msg: string }) => `${item.loc?.at(-1) || 'Field'}: ${item.msg}`).join(' ')
-        : 'Check the device details and try again.'
-      throw new Error(message)
-    }
-    throw new Error(response.status >= 500 ? 'Unable to connect to the backend. Check that the server is running.' : (typeof detail === 'string' ? detail : 'The request could not be completed.'))
+    if (response.status === 401 && token && !signal?.aborted) onUnauthorized?.()
+    const message = response.status === 401 ? 'Your session is invalid or has expired.'
+      : response.status === 403 ? 'You do not have permission to perform this action.'
+      : response.status === 409 ? 'A device with this ID already exists.'
+      : response.status === 422 ? 'Check the submitted details and try again.'
+      : response.status >= 500 ? 'The backend could not complete the request.'
+      : 'The request could not be completed.'
+    throw new ApiError(response.status, message)
   }
   return response.json()
 }
@@ -87,7 +91,7 @@ async function getDevices(query = ''): Promise<Device[]> {
   return result
 }
 
-export async function getDashboard(filters: DeviceFilters): Promise<DashboardData> {
+async function getDashboard(filters: DeviceFilters): Promise<DashboardData> {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value)
@@ -105,7 +109,7 @@ export async function getDashboard(filters: DeviceFilters): Promise<DashboardDat
   }
 }
 
-export async function registerDevice(device: DeviceInput): Promise<void> {
+async function registerDevice(device: DeviceInput): Promise<void> {
   await request('/devices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(device) })
 }
 
@@ -138,8 +142,38 @@ function isAnalytics(value: unknown): value is DeviceAnalytics {
       && typeof alert.message === 'string' && typeof alert.timestamp === 'string')
 }
 
-export async function getDeviceAnalytics(): Promise<DeviceAnalytics> {
+async function getDeviceAnalytics(): Promise<DeviceAnalytics> {
   const result = await request('/analytics/devices')
   if (!isAnalytics(result)) throw new Error('The backend returned invalid analytics data.')
   return result
 }
+
+async function updateDeviceStatus(deviceId: string, status: DeviceStatus): Promise<void> {
+  await request(`/devices/${encodeURIComponent(deviceId)}/status`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+  })
+}
+
+async function login(username: string, password: string): Promise<string> {
+  const result = await request('/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }),
+  })
+  if (!isRecord(result) || typeof result.access_token !== 'string' || !result.access_token || result.token_type !== 'bearer') {
+    throw new Error('The backend returned an invalid login response.')
+  }
+  return result.access_token
+}
+
+async function getProfile(): Promise<UserProfile> {
+  const result = await request('/auth/me')
+  if (!isRecord(result) || typeof result.id !== 'number' || typeof result.username !== 'string'
+    || (result.role !== 'admin' && result.role !== 'viewer') || result.is_active !== true
+    || typeof result.created_at !== 'string') {
+    throw new Error('The backend returned an invalid user profile.')
+  }
+  return { id: result.id, username: result.username, role: result.role, is_active: result.is_active, created_at: result.created_at }
+}
+
+return { login, getProfile, getDashboard, registerDevice, updateDeviceStatus, getDeviceAnalytics }
+}
+import type { UserProfile } from './auth-types'
